@@ -1,0 +1,101 @@
+# Clips Extreme iPad — compila el IPA en la nube, sin Xcode en tu Mac.
+# Sube a la raíz del repo: proyecto-ipad.zip
+# y este archivo en .github/workflows/compilar-ipad.yml
+# Luego: Actions > "Compilar Clips Extreme iPad" > Run workflow.
+# Al terminar, descarga el artefacto ClipsExtreme-ipa (dentro va
+# ClipsExtreme.ipa) e instálalo con AltStore (firma gratis).
+
+name: Compilar Clips Extreme iPad
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "proyecto-ipad.zip"
+      - ".github/workflows/compilar-ipad.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compilar-ipad-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    name: Compilar IPA sin firmar
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Descomprimir el proyecto
+        run: |
+          if [ ! -f proyecto-ipad.zip ]; then
+            echo "::error::Falta proyecto-ipad.zip en la raíz del repo."
+            ls -la
+            exit 1
+          fi
+          rm -rf proyecto
+          mkdir proyecto
+          unzip -q proyecto-ipad.zip -d proyecto
+          if [ ! -d proyecto/ClipsExtreme.xcodeproj ]; then
+            echo "::error::El zip no contiene ClipsExtreme.xcodeproj en su raíz."
+            find proyecto -maxdepth 2 | head -30
+            exit 1
+          fi
+          ls proyecto
+
+      - name: Elegir Xcode 16.4
+        run: |
+          if [ -d /Applications/Xcode_16.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app
+          fi
+          xcodebuild -version
+
+      - name: Compilar sin firmar
+        working-directory: proyecto
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project ClipsExtreme.xcodeproj \
+            -scheme ClipsExtreme \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM=""
+
+      - name: Empaquetar el IPA
+        working-directory: proyecto
+        run: |
+          APP="build/DerivedData/Build/Products/Release-iphoneos/ClipsExtreme.app"
+          if [ ! -d "$APP" ]; then
+            echo "::error::No se generó ClipsExtreme.app"
+            find build -name "*.app" -maxdepth 6 || true
+            exit 1
+          fi
+          rm -rf build/Payload ClipsExtreme.ipa
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          (cd build && zip -qry ../ClipsExtreme.ipa Payload)
+          ls -lh ClipsExtreme.ipa
+          unzip -l ClipsExtreme.ipa | head -20
+
+      - name: Subir el IPA para descargarlo
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClipsExtreme-ipa
+          path: proyecto/ClipsExtreme.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Qué sigue
+        run: |
+          echo "### ✅ IPA listo" >> "$GITHUB_STEP_SUMMARY"
+          echo "Descarga el artefacto **ClipsExtreme-ipa** de esta corrida, descomprímelo y pasa **ClipsExtreme.ipa** a tu iPad para instalarlo con AltStore." >> "$GITHUB_STEP_SUMMARY"
