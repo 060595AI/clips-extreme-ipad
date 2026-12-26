@@ -3,7 +3,7 @@ workflows:
     name: Clips Extreme iPad (sin firmar)
     max_build_duration: 60
     environment:
-      xcode: latest
+      xcode: 16.4
     scripts:
       - name: Descomprimir proyecto
         script: |
