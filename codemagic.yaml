@@ -1,0 +1,41 @@
+workflows:
+  ios-unsigned:
+    name: Clips Extreme iPad (sin firmar)
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Descomprimir proyecto
+        script: |
+          set -e
+          unzip -q proyecto-ipad.zip -d proyecto
+          ls -la proyecto
+          ls -la proyecto/ClipsExtreme.xcodeproj
+      - name: Compilar sin firma (Release)
+        script: |
+          set -e
+          cd proyecto
+          xcodebuild \
+            -project ClipsExtreme.xcodeproj \
+            -scheme ClipsExtreme \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+      - name: Empaquetar IPA sin firmar
+        script: |
+          set -e
+          APP=$(find proyecto/build -name 'ClipsExtreme.app' -path '*Release-iphoneos*' | head -1)
+          echo "App: $APP"
+          test -n "$APP"
+          mkdir -p proyecto/Payload
+          cp -R "$APP" proyecto/Payload/
+          cd proyecto
+          zip -qr ClipsExtreme.ipa Payload
+          ls -lh ClipsExtreme.ipa
+    artifacts:
+      - proyecto/ClipsExtreme.ipa
